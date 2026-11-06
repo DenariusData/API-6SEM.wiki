@@ -4,6 +4,15 @@ Testam **uma peça sozinha**: função, service, decorator ou componente Vue. Tu
 
 > Se o teste precisa de banco ou de outro serviço de verdade, ele não é unitário. Vá para [[Testes de integração|Integration-Tests]].
 
+## O que testar
+
+| | Testa | Não testa |
+|---|---|---|
+| Backend | Regra de negócio, permissão e papel (`require_role`), autenticação (JWT), roteamento entre bancos, cálculos e formatações, services com a parte externa mockada | O próprio Django/ORM, getter simples, migration (fica na integração), scripts de `management/` |
+| Frontend | Componente que recebe dado do usuário ou de props: validação, mensagem de erro, renderização condicional, evento emitido | CSS e layout, biblioteca de terceiros, chamada real à API (fica na integração) |
+
+Para cada unidade, cubra **o caminho feliz e os erros**: campo vazio, token inválido, resposta de erro da API, sem permissão.
+
 ---
 
 ## Backend — pytest
@@ -67,6 +76,15 @@ def test_does_not_call_ai_without_relevant_chunks():
 - Faça o patch **no módulo que usa** a função (`patch.object(pergunta, "buscar_trechos")`), não onde ela foi definida.
 - Mesmo caso com entradas diferentes: `@pytest.mark.parametrize` em vez de copiar o teste.
 - View ou decorator: monte o request com `django.test.RequestFactory`, sem subir servidor.
+
+### Testes existentes
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `test_jwt_auth.py` | 8 | Gera e valida o JWT; recusa token expirado ou assinado com outra chave; `require_auth` e `require_role` |
+| `test_db_router.py` | 10 | Leitura, escrita e migrations vão para o banco certo (`default` × `credenciais_db`); bloqueia relação entre os dois |
+| `test_cors_middleware.py` | 2 | Cabeçalhos CORS e preflight `OPTIONS` |
+| `test_pergunta_service.py` | 9 | Filtro por similaridade, montagem das fontes, "não encontrei" em pt-BR/en, erro do Ollama vira `ErroIA` |
 
 ---
 
@@ -146,6 +164,23 @@ describe('LoginView', () => {
 - Teste o que o usuário vê: texto, atributo, evento (`wrapper.emitted('accept')`). Não leia estado interno.
 - Depois de clique ou submit: `await flushPromises()`.
 - `vi.unstubAllGlobals()` no `afterEach`, senão o mock vaza para o próximo teste.
+
+### Testes existentes
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `LoginView.spec.js` | 6 | E-mail e senha vazios, mostrar/ocultar senha, e-mail normalizado no corpo, mensagem de erro do servidor, falha de conexão |
+| `TermsView.spec.js` | 2 | Emite `accept` e `decline` nos botões |
+
+---
+
+## Dicas para ampliar
+
+- Dado repetido vira helper no topo do arquivo (`submit(...)`, `trecho(similaridade)`), não copia e cola.
+- Mesma regra com várias entradas: `@pytest.mark.parametrize` no back, `it.each` no front.
+- Um comportamento por teste. Se o nome precisa de "e", provavelmente são dois testes.
+- Depure com `assert`/`expect` e mensagens claras, não com `print` ou `console.log`.
+- Cobertura baixa num arquivo? Rode com `--cov-report=term-missing` (back) ou `npm run test:coverage` (front) e escreva testes para as linhas listadas.
 
 ---
 

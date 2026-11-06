@@ -9,6 +9,28 @@ Testam **as peças funcionando juntas**, com o mínimo de mock.
 
 > Não usamos Playwright nem navegador real: o frontend roda em jsdom e a rede é interceptada pelo MSW.
 
+## O que testar
+
+Cada **critério de aceite** da tarefa no Jira vira pelo menos um teste. Para cada fluxo, cubra:
+
+- o caminho feliz (status certo, dado gravado ou tela atualizada);
+- cada erro que o usuário pode ver: 400 (dado inválido), 401 (sem login), 403/404 (sem permissão), 415 (formato), 503 (IA fora);
+- a regra por papel (Engenharia, Qualidade, Administrador) quando a rota depende disso;
+- o efeito colateral: histórico, log de auditoria, registro da pergunta.
+
+Não repita aqui o que o unitário já cobre em detalhe (cada formato de data, cada mensagem): a integração prova que o fluxo funciona de ponta a ponta.
+
+### Anatomia de um caso de teste
+
+| | Exemplo (login com senha errada) |
+|---|---|
+| **Critério de aceite** | Usuário com senha errada não entra |
+| **Dado** | Usuário criado no `setUpTestData` |
+| **Quando** | `POST /api/auth/login/` com a senha errada |
+| **Então** | Status 401 |
+
+O código desse caso está em [Escrever](#escrever), logo abaixo.
+
 ---
 
 ## Backend — pytest + PostgreSQL
@@ -106,9 +128,28 @@ class LoginTest(TestCase):
 
 - Use `databases = {"default", "credenciais_db"}` sempre que o fluxo passar por usuário ou login. Sem isso, o Django bloqueia a query no segundo banco.
 - Crie os dados em `setUpTestData`. Nunca dependa de seed manual nem de outro teste.
-- O `TestCase` desfaz tudo no fim de cada teste. Use `TransactionTestCase` só se o código precisar de commit de verdade, porque é bem mais lento.
+- O `TestCase` desfaz tudo no fim de cada teste. Use `TransactionTestCase` só se o código precisar de commit de verdade, como em `test_aprovar_devolver.py`, porque é bem mais lento.
 - Para a IA: `@patch("core_api.services.rag.pergunta.perguntar_ia", return_value="...")`.
-- Helper compartilhado entre arquivos: importe de `tests.integration.<arquivo>`.
+- Helper compartilhado entre arquivos: importe de `tests.integration.<arquivo>` (ex.: `from tests.integration.test_documento import _documento_valido`).
+- Várias entradas no mesmo teste: `with self.subTest(campo=...)` mostra qual delas falhou.
+
+### Testes existentes
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `test_auth.py` | 16 | Login por papel, credenciais inválidas, domínio recusado, perfil vindo do token |
+| `test_dados_pessoais.py` | 35 | Edição dos dados pessoais e confirmação de e-mail (S2-49) |
+| `test_upload.py` | 42 | Upload que grava o documento e opções dos selects do formulário (S2-32) |
+| `test_documento.py` | 11 | Tabelas e regras do banco de negócio (AKA-14); nenhum dado pessoal nesse banco (AKA-11) |
+| `test_validacao.py` | 17 | Fluxo de validação: histórico só de inserção, regra do Confidencial, regra do Administrador, migration (S2-33) |
+| `test_aprovar_devolver.py` | 27 | Aprovar e devolver documento (S2-34) |
+| `test_consulta_documentos.py` | 35 | Fila de pendentes, meus documentos e detalhe (S2-35) |
+| `test_reenviar.py` | 35 | Reenvio do documento devolvido (S2-36) |
+| `test_processamento.py` | 23 | Processamento do documento aprovado para a IA (AKA-62 / S2-38) |
+| `test_busca_vetorial.py` | 18 | Busca da IA só em documentos disponíveis (AKA-51 / S2-37) |
+| `test_pergunta.py` | 19 | Pergunta à IA: resposta com fontes, pt-BR/en, registro da pergunta (IA mockada) |
+| `test_visualizacao.py` | 25 | Visualização segura: página como imagem, permissão, marca d'água, log de acesso, formato (AKA-48 / S2-43) |
+| `test_log_auditoria.py` | 20 | Log de auditoria gravado automaticamente (AKA-31) |
 
 ---
 
@@ -185,12 +226,27 @@ describe('AI question', () => {
 - Use `vi.waitFor(...)` para esperar a tela reagir à resposta.
 - O 401 não é evento do componente: o `src/services/api.js` dispara `session-expired` no `window`. Escute lá.
 - Para conferir o que a tela enviou, capture no handler: `async ({ request }) => { body = await request.json(); return HttpResponse.json(...) }`.
+- Mudou o formato de uma resposta no backend? Atualize o handler do MSW aqui no mesmo ciclo: nada confere isso sozinho.
+
+### Testes existentes
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `login.spec.js` | 2 | `App.vue` inteiro: login → token salvo → termos → painel; credenciais recusadas mantêm a tela de login |
+| `pergunta.spec.js` | 3 | Pergunta autenticada com resposta e fontes; IA fora do ar (503); 401 apaga o token e dispara `session-expired` |
 
 ---
 
 ## No CI
 
-Em todo PR para `develop` e `main`, os dois repositórios rodam `lint → unit-tests → integration-tests`. No backend, o job `integration-tests` sobe os dois PostgreSQL como `services` do GitHub Actions. Os comandos são os mesmos desta página: se o CI quebrar, rode o mesmo comando local.
+Em todo push e PR para `develop` e `main`:
+
+| Repositório | Jobs |
+|---|---|
+| Backend | `lint` → `test` (unitário) → `integration-tests` |
+| Frontend | `lint` → `build` e `unit-tests` → `integration-tests` |
+
+No backend, o job `integration-tests` sobe os dois PostgreSQL como `services` do GitHub Actions. Os comandos são os mesmos desta página: se o CI quebrar, rode o mesmo comando local.
 
 ## Deu erro?
 
