@@ -13,6 +13,8 @@ Testam **uma peça sozinha**: função, service, decorator ou componente Vue. Tu
 
 Para cada unidade, cubra **o caminho feliz e os erros**: campo vazio, token inválido, resposta de erro da API, sem permissão.
 
+**Como saber o que ainda falta testar:** o SonarQube Cloud analisa todo PR e marca as linhas e condições do código novo que nenhum teste executa. Abra o check *SonarCloud Code Analysis* do PR e escreva teste para as que têm regra. O merge na `develop` só libera com o Quality Gate verde (pelo menos 80% de cobertura no código novo). Passo a passo em [[Fluxo do dev|Home#fluxo-do-dev]].
+
 ---
 
 ## Backend — pytest

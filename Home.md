@@ -69,15 +69,18 @@ flowchart LR
   E -- passou --> G[Commit e PR]
   G --> H[CI]
   H -- vermelho --> F
-  H -- verde --> I[Review e merge]
+  H -- verde --> S[SonarQube Cloud]
+  S -- linha nova sem teste --> F
+  S -- Quality Gate verde --> I[Review e merge]
 ```
 
 1. **Antes de codar**, escreva ou ajuste o teste do comportamento que vai mudar. Se for bug, o primeiro teste reproduz o bug e falha.
 2. **Escolha o tipo** pela tabela acima e crie o arquivo em `tests/unit/` ou `tests/integration/`.
 3. **Rode só o seu teste** enquanto desenvolve (`-k` no pytest, watch no Vitest).
 4. **Rode a suíte inteira** do tipo antes do commit.
-5. **Abra o PR.** O CI roda lint, unitário e integração. Só vai para review com tudo verde.
+5. **Abra o PR.** O CI roda lint, unitário e integração e manda o resultado e a cobertura para o SonarQube Cloud.
 6. **CI vermelho?** Rode localmente o mesmo comando do job que falhou: são os comandos desta wiki.
+7. **Veja o que o Sonar aponta.** No check *SonarCloud Code Analysis* do PR, abra a cobertura do código novo: o Sonar marca cada linha e condição que nenhum teste executa. Essa lista é o que falta testar. Escreva teste para as que têm regra, até o Quality Gate ficar verde (pelo menos 80% de cobertura no código novo). Só vai para review com tudo verde.
 
 ---
 
@@ -86,7 +89,7 @@ flowchart LR
 | Quem | O quê |
 |---|---|
 | **Dev da tarefa** | Escreve os testes unitários e de integração **no mesmo PR** da funcionalidade. Na integração, um teste por critério de aceite da tarefa no Jira (é o padrão dos testes que já existem). |
-| **Revisor do PR** | Confere se o comportamento novo e os erros têm teste. Sem teste, pede antes de aprovar (o PR precisa de 1 aprovação). |
+| **Revisor do PR** | Lê os testes e confere se o comportamento novo e os erros têm teste. A quantidade o Sonar já conferiu; o revisor olha a qualidade. Sem teste, pede antes de aprovar (o PR precisa de 1 aprovação). |
 | **Quem quebrou um teste** | Corrige o código ou atualiza o teste no próprio PR. Teste só é apagado se o comportamento deixou de existir, e isso é dito na descrição do PR. |
 | **Quem achou teste quebrado no `develop`** | Abre a correção na hora ou avisa quem fez o último merge. `develop` vermelho trava o PR de todo mundo. |
 
@@ -101,8 +104,9 @@ flowchart LR
 ## Resultado dos testes
 
 - **Onde ver:** aba *Checks* do PR (ou *Actions* do repositório). Cada job mostra o log do pytest/Vitest e, no backend, a cobertura no fim (`--cov-report=term`).
+- **Histórico e o que falta testar:** o SonarQube Cloud guarda o resultado e a cobertura de cada análise e mostra as linhas sem teste de cada arquivo ([backend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-BACKEND), [frontend](https://sonarcloud.io/project/overview?id=DenariusData_API-6SEM-FRONTEND)).
 - **Quem é avisado:** o autor do PR recebe a notificação do GitHub quando um check falha.
-- **O que bloqueia o merge:** os checks obrigatórios do ruleset *Protect main and develop*. No backend são `lint` e `test` (unitário); no frontend, `build`. Os demais jobs aparecem no PR e devem estar verdes, mesmo sem bloquear.
+- **O que bloqueia o merge:** os checks obrigatórios dos rulesets. *Protect main and develop* exige `lint` e `test` (unitário) no backend e `build` e `unit-tests` no frontend. *Require SonarQube Cloud Quality Gate on develop* exige o check *SonarCloud Code Analysis* para entrar na `develop`. Os demais jobs aparecem no PR e devem estar verdes, mesmo sem bloquear.
 - **Cobertura local:** `pytest --cov --cov-report=term-missing` no back; `npm run test:coverage` no front (gera `coverage/`, ignorada pelo git).
 
 ## Regras
